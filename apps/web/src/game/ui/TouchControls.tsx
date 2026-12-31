@@ -6,7 +6,7 @@ const RADIUS = 56;
 /** Joystick on the left, run and jump on the right. Dragging anywhere else turns the camera. */
 export function TouchControls({ controls }: { controls: Controls }) {
   const [knob, setKnob] = useState<{ cx: number; cy: number; x: number; y: number } | null>(null);
-  const [running, setRunning] = useState(false);
+  const [running, setRunning] = useState(controls.touchRun);
   const finger = useRef<number | null>(null);
 
   const move = (cx: number, cy: number, px: number, py: number) => {
@@ -26,9 +26,9 @@ export function TouchControls({ controls }: { controls: Controls }) {
   };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div className="pointer-events-none absolute bottom-[env(safe-area-inset-bottom)] left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] top-0 z-10">
       <div
-        className="pointer-events-auto absolute bottom-0 left-0 h-[52%] w-[46%] touch-none"
+        className="pointer-events-auto absolute bottom-0 left-0 h-[62%] w-[42%] touch-none"
         data-testid="joystick"
         onPointerDown={(e) => {
           if (finger.current !== null) return;

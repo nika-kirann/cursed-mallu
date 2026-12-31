@@ -4,6 +4,10 @@
  *   npm run build
  *   npm run test:browsers
  *
+ * To check the game online instead, give its address (the restart test is left out):
+ *
+ *   npm run test:browsers -- https://cursed-mallu.onrender.com
+ *
  * Starts the built server, opens Chrome, Edge and a phone-sized Chrome as three different
  * players, and compares what each of them sees. Screenshots go to test-results/browsers.
  */
@@ -17,12 +21,13 @@ import { chromium, devices } from "playwright-core";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PORT = 2599;
-const URL_ = `http://127.0.0.1:${PORT}`;
+const online = process.argv[2]?.replace(/\/$/, "");
+const URL_ = online ?? `http://127.0.0.1:${PORT}`;
 const out = path.join(root, "test-results/browsers");
 const secret = randomBytes(32).toString("hex");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-if (!existsSync(path.join(root, "apps/server/dist/index.js")) || !existsSync(path.join(root, "apps/web/dist/index.html"))) {
+if (!online && (!existsSync(path.join(root, "apps/server/dist/index.js")) || !existsSync(path.join(root, "apps/web/dist/index.html")))) {
   console.error("Run `npm run build` first.");
   process.exit(1);
 }
@@ -89,22 +94,22 @@ const gpu = ["--enable-gpu", "--ignore-gpu-blocklist"];
 let chrome;
 let edge;
 try {
-  await startServer();
+  if (!online) await startServer();
   [chrome, edge] = await Promise.all([chromium.launch({ channel: "chrome", args: gpu }), chromium.launch({ channel: "msedge", args: gpu })]);
   const desktop = { viewport: { width: 1280, height: 720 } };
   const [a, b, c] = await Promise.all([
     player(chrome, "chrome", "ChromePlayer", desktop),
     player(edge, "edge", "EdgePlayer", desktop),
-    player(chrome, "phone", "PhonePlayer", { ...devices["Pixel 7"] }),
+    player(chrome, "phone", "PhonePlayer", { ...devices["Pixel 7 landscape"] }),
   ]);
   await sleep(800);
 
   for (const p of [a, b, c]) {
     const names = (await stats(p)).others.map((o) => o.name).sort();
-    check(`${p.label} sees the two others`, names.length === 2, names.join(", "));
+    check(`${p.label} sees the two others`, ["ChromePlayer", "EdgePlayer", "PhonePlayer"].filter((n) => n !== p.name).every((n) => names.includes(n)), names.join(", "));
   }
   const status = await fetch(`${URL_}/api/status`).then((r) => r.json());
-  check("the server counts three real players", status.online === 3, `${status.online}`);
+  check("the server counts three real players", online ? status.online >= 3 : status.online === 3, `${status.online}`);
 
   await watch(a, b, () => walk(a, 1500));
   await watch(b, a, () => walk(b, 1500));
@@ -125,7 +130,8 @@ try {
   await Promise.all([a, b].map((p) => p.page.screenshot({ path: path.join(out, `${p.label}.png`) })));
   for (const p of [a, b, c]) {
     const s = await stats(p);
-    console.log(`      ${p.label}: ${s.fps} fps, ${s.quality} graphics, ${s.drawCalls} draw calls, ${Math.round(s.triangles / 1000)}k triangles, last correction ${(s.correction * 100).toFixed(1)} cm`);
+    const ping = (await p.page.locator(".game").innerText()).match(/\d+ ms/)?.[0];
+    console.log(`      ${p.label}: ${ping} to the server, ${s.fps} fps, ${s.quality} graphics, ${s.drawCalls} draw calls, ${Math.round(s.triangles / 1000)}k triangles, last correction ${(s.correction * 100).toFixed(1)} cm`);
   }
 
   // The menu opens, and the character stops
@@ -137,6 +143,7 @@ try {
   check("graphics can be changed while playing", true);
 
   // Pull the plug on the server, then bring it back
+  if (!online) {
   server.kill("SIGKILL");
   await a.page.locator('.game[data-phase="reconnecting"]').waitFor({ timeout: 10_000 });
   check("a lost connection is shown", await a.page.getByText("Connection lost.").isVisible());
@@ -145,6 +152,7 @@ try {
   await sleep(1500);
   const back = await Promise.all([a, b, c].map(async (p) => (await stats(p)).others.length));
   check("everyone found each other again after a server restart", back.every((n) => n === 2), back.join(", "));
+  }
 
   // Leaving is real too
   await b.page.getByRole("button", { name: "Menu" }).click();

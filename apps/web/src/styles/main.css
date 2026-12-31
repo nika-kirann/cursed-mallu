@@ -13,6 +13,9 @@
   --color-dust: #aca49b;
 }
 
+/* A phone held sideways: plenty of width, very little height. */
+@custom-variant short (@media (max-height: 480px));
+
 @layer base {
   html {
     background: var(--color-night);
@@ -152,4 +155,25 @@
 }
 .game canvas {
   touch-action: none;
+}
+
+/* The phone on the "turn sideways" screen shows what to do. */
+.turning-phone {
+  animation: turn-phone 2.6s ease-in-out infinite;
+}
+@keyframes turn-phone {
+  0%,
+  20% {
+    transform: rotate(0);
+  }
+  55%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turning-phone {
+    animation: none;
+    transform: rotate(-90deg);
+  }
 }

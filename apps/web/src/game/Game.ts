@@ -1,4 +1,4 @@
-import { WATER_LEVEL, landmarkAt, raycast, terrainHeight } from "@cursed/shared";
+import { WATER_LEVEL, groundBelow, landmarkAt, raycast, terrainHeight } from "@cursed/shared";
 import * as THREE from "three";
 import { Character } from "./characters/Character";
 import { NameTag } from "./characters/NameTag";
@@ -151,7 +151,9 @@ export class Game {
         this.#controls.yaw = me.yaw;
         this.#aligned = true;
       }
-      this.#updateCamera(me.x, me.y, me.z, dt);
+      // The body glides over stairs, and the camera with it.
+      const body = this.#actors.get(this.#link.sessionId ?? "")?.character.object;
+      this.#updateCamera(me.x, body ? body.position.y : me.y, me.z, dt);
       const place = landmarkAt(me.x, me.z)?.id ?? null;
       if (place !== this.#place) {
         this.#place = place;
@@ -171,6 +173,7 @@ export class Game {
       if (!actor) {
         actor = { character: new Character(p.look, this.#quality.roundedCharacters), tag: new NameTag() };
         actor.character.object.add(actor.tag.sprite);
+        if (this.#quality.roundedCharacters) actor.character.footing = groundBelow;
         actor.character.onStep = (x, y, z, strength) => {
           const wet = y < WATER_LEVEL;
           if (wet) this.#dust?.puff(x, WATER_LEVEL, z, strength, true);

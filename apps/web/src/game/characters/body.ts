@@ -14,6 +14,9 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const LEG = { hip: 0.78, thigh: 0.37, shin: 0.34, foot: 0.07, side: 0.13 } as const;
 
+/** How much closer to the body a woman's shoulders are. */
+const NARROW = 0.045;
+
 /** name, parent, and joint position in the resting pose (metres, facing +z). */
 const SKELETON = [
   ["hips", null, 0, LEG.hip, 0],
@@ -43,6 +46,8 @@ export type Bones = Record<BoneName, THREE.Bone>;
 const BONE_INDEX = Object.fromEntries(SKELETON.map(([name], i) => [name, i])) as Record<BoneName, number>;
 
 type Vec = [number, number, number];
+/** Width at the bottom and at the top, as a share of the block's size. For waists and flared skirts. */
+type Taper = [number, number] | null;
 
 class Sculptor {
   readonly parts: THREE.BufferGeometry[] = [];
@@ -53,22 +58,32 @@ class Sculptor {
   }
 
   /** A block attached to one bone, given by its centre and size in the resting pose. */
-  block(bone: BoneName, centre: Vec, size: Vec, color: number, radius = 0.04, tilt: Vec = [0, 0, 0]): this {
+  block(bone: BoneName, centre: Vec, size: Vec, color: number, radius = 0.04, tilt: Vec = [0, 0, 0], taper: Taper = null): this {
     const r = Math.min(radius, Math.min(...size) * 0.45);
     const g = this.#rounded && r > 0.012 ? new RoundedBoxGeometry(...size, 2, r) : new THREE.BoxGeometry(...size).toNonIndexed();
-    return this.#add(g, bone, centre, color, tilt);
+    return this.#add(g, bone, centre, color, tilt, taper);
   }
 
   ball(bone: BoneName, centre: Vec, r: number, color: number): this {
     return this.#add(new THREE.IcosahedronGeometry(r, 1), bone, centre, color, [0, 0, 0]);
   }
 
-  #add(g: THREE.BufferGeometry, bone: BoneName, centre: Vec, color: number, tilt: Vec): this {
+  #add(g: THREE.BufferGeometry, bone: BoneName, centre: Vec, color: number, tilt: Vec, taper: Taper = null): this {
     const geometry = g.index ? g.toNonIndexed() : g;
     geometry.clearGroups();
     geometry.deleteAttribute("uv");
     geometry.rotateX(tilt[0]).rotateY(tilt[1]).rotateZ(tilt[2]).translate(...centre);
-    const n = geometry.getAttribute("position").count;
+    const position = geometry.getAttribute("position");
+    const n = position.count;
+    if (taper) {
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox!;
+      for (let i = 0; i < n; i++) {
+        const k = taper[0] + ((taper[1] - taper[0]) * (position.getY(i) - min.y)) / (max.y - min.y);
+        position.setXYZ(i, position.getX(i) * k, position.getY(i), position.getZ(i) * k);
+      }
+      geometry.boundingBox = null;
+    }
     const c = new THREE.Color(color);
     const colors = new Float32Array(n * 3);
     const index = new Uint8Array(n * 4);
@@ -91,6 +106,7 @@ const darker = (color: number, k: number): number => new THREE.Color(color).mult
 function sculpt(look: Look, rounded: boolean): THREE.BufferGeometry {
   const s = new Sculptor(rounded);
   const { skin, hair, top, accent, bottom, shoes } = look;
+  if (look.build === "woman") return sculptWoman(s, look);
 
   // Head and face
   s.block("head", [0, 1.52, 0], [0.42, 0.4, 0.4], skin, 0.075);
@@ -121,14 +137,6 @@ function sculpt(look: Look, rounded: boolean): THREE.BufferGeometry {
   } else if (look.hairStyle === "curly") {
     const curls: Vec[] = [[-0.14, 1.77, 0.12], [0.02, 1.8, 0.13], [0.16, 1.77, 0.08], [-0.17, 1.76, -0.06], [0, 1.82, -0.03], [0.17, 1.76, -0.1], [-0.08, 1.77, -0.18], [0.09, 1.77, -0.18], [-0.2, 1.67, 0.1], [0.2, 1.67, 0.1]];
     for (const c of curls) s.ball("hair", c, 0.095, hair);
-  } else if (look.hairStyle === "bun") {
-    s.block("hair", [0, 1.74, -0.2], [0.2, 0.18, 0.18], hair, 0.07);
-    s.block("hair", [0, 1.74, -0.12], [0.13, 0.13, 0.04], accent, 0.015);
-  } else if (look.hairStyle === "long") {
-    s.block("hair", [0, 1.42, -0.22], [0.42, 0.5, 0.07], hair, 0.03);
-    s.block("hair", [0, 1.14, -0.225], [0.26, 0.14, 0.055], hair, 0.025);
-    // A string of jasmine
-    for (let i = -2; i <= 2; i++) s.ball("hair", [i * 0.055, 1.6 - Math.abs(i) * 0.012, -0.262], 0.03, 0xf3f0e2);
   }
 
   // Torso
@@ -183,6 +191,122 @@ function sculpt(look: Look, rounded: boolean): THREE.BufferGeometry {
   return mergeGeometries(s.parts);
 }
 
+const GOLD = 0xe0b040;
+const JASMINE = 0xf6f2e4;
+
+/**
+ * Women have their own face, frame and clothes rather than a man's body with long hair:
+ * big lashed eyes, a pottu and jhumkas, narrow shoulders, a waist, and flowing cloth.
+ */
+function sculptWoman(s: Sculptor, look: Look): THREE.BufferGeometry {
+  const { skin, hair, top, accent, bottom, shoes } = look;
+  const braid = look.hairStyle === "braid";
+  const pavada = look.bottomStyle === "pavada";
+
+  // Head and face: a softer shape that narrows towards the chin
+  s.block("head", [0, 1.515, 0], [0.4, 0.39, 0.38], skin, 0.1, [0, 0, 0], [0.88, 1]);
+  s.block("chest", [0, 1.32, 0], [0.12, 0.12, 0.13], darker(skin, 0.87), 0.03);
+  for (const side of [-1, 1]) {
+    s.block("eyes", [side * 0.092, 1.515, 0.183], [0.088, 0.112, 0.02], 0xf7f4ec, 0.01);
+    s.block("eyes", [side * 0.088, 1.51, 0.195], [0.06, 0.09, 0.014], 0x3a1d10, 0.006);
+    s.block("eyes", [side * 0.088, 1.508, 0.2], [0.034, 0.058, 0.012], 0x0d0706, 0.004);
+    s.block("eyes", [side * 0.088 + 0.014, 1.535, 0.207], [0.02, 0.026, 0.006], 0xffffff, 0.002);
+    // Kohl and lashes with a small flick
+    s.block("eyes", [side * 0.094, 1.572, 0.196], [0.108, 0.02, 0.022], 0x0d0706, 0.006, [0, 0, side * -0.05]);
+    s.block("eyes", [side * 0.151, 1.575, 0.188], [0.03, 0.014, 0.018], 0x0d0706, 0.004, [0, 0, side * 0.35]);
+    s.block("brows", [side * 0.096, 1.629, 0.188], [0.088, 0.012, 0.016], darker(hair, 0.9), 0.004, [0, 0, side * -0.17]);
+    s.block("head", [side * 0.135, 1.445, 0.176], [0.05, 0.026, 0.012], new THREE.Color(skin).lerp(new THREE.Color(0xd4545a), 0.32).getHex(), 0.004);
+    // Jhumkas
+    s.ball("head", [side * 0.196, 1.44, 0.055], 0.02, GOLD);
+    s.block("head", [side * 0.196, 1.4, 0.055], [0.05, 0.045, 0.05], GOLD, 0.012);
+  }
+  s.block("mouth", [0, 1.413, 0.179], [0.078, 0.018, 0.016], 0xb23a48, 0.006);
+  s.block("mouth", [0, 1.4, 0.177], [0.056, 0.016, 0.018], 0xc95561, 0.006);
+  s.block("head", [0, 1.468, 0.186], [0.03, 0.03, 0.02], darker(skin, 0.93), 0.008);
+  s.ball("head", [0, 1.62, 0.185], 0.015, 0xc3121f);
+
+  // Hair: parted in the middle, falling on both sides of the face
+  s.block("head", [0, 1.7, -0.02], [0.43, 0.13, 0.42], hair, 0.06);
+  s.block("head", [0, 1.55, -0.175], [0.43, 0.36, 0.1], hair, 0.045);
+  for (const side of [-1, 1]) {
+    s.block("head", [side * 0.115, 1.686, 0.18], [0.21, 0.07, 0.05], hair, 0.022, [0, 0, side * -0.32]);
+    s.block("head", [side * 0.2, 1.57, 0.02], [0.05, 0.25, 0.34], hair, 0.022);
+    s.block("head", [side * 0.203, 1.51, 0.155], [0.045, 0.31, 0.06], hair, 0.02, [0, 0, side * 0.05]);
+  }
+  if (braid) {
+    // One thick plait down the back, tied with a ribbon, with jasmine around its root
+    for (let i = 0; i < 6; i++) s.block("hair", [0, 1.45 - i * 0.105, -0.245], [0.155 - i * 0.012, 0.125, 0.11 - i * 0.006], i % 2 ? darker(hair, 1.7) : hair, 0.045);
+    s.block("hair", [0, 0.855, -0.245], [0.105, 0.04, 0.095], 0xc3121f, 0.014);
+    s.block("hair", [0, 0.8, -0.245], [0.075, 0.09, 0.065], hair, 0.025);
+    for (let i = -3; i <= 3; i++) s.ball("hair", [i * 0.05, 1.575 - Math.abs(i) ** 1.5 * 0.014, -0.248], 0.034, JASMINE);
+  } else {
+    // Loose waves to the waist
+    s.block("hair", [0, 1.3, -0.215], [0.43, 0.4, 0.1], hair, 0.045);
+    s.block("hair", [0, 1.05, -0.225], [0.39, 0.24, 0.09], hair, 0.04);
+    for (const x of [-0.12, 0, 0.12]) s.block("hair", [x, 0.93, -0.225], [0.11, 0.14 - Math.abs(x) * 0.3, 0.075], hair, 0.03);
+    s.block("hair", [0.2, 1.63, 0.06], [0.03, 0.05, 0.09], accent, 0.01);
+    for (let i = 0; i < 4; i++) s.ball("hair", [0.215 - i * 0.008, 1.625 - i * 0.045, -0.04 - i * 0.035], 0.028, JASMINE);
+  }
+
+  // Torso: shoulders, waist, hips
+  s.block("chest", [0, 1.185, 0], [0.43, 0.2, 0.25], top, 0.06, [0, 0, 0], [0.92, 0.97]);
+  s.block("chest", [0, 1.02, 0], [0.4, 0.22, 0.235], top, 0.04, [0, 0, 0], [0.86, 0.98]);
+  s.block("hips", [0, 0.86, 0], [0.42, 0.17, 0.25], pavada ? bottom : top, 0.045, [0, 0, 0], [1, 0.86]);
+  // Gold necklace
+  for (let i = -2; i <= 2; i++) s.ball("chest", [i * 0.034, 1.255 + i * i * 0.008, 0.124], 0.014, GOLD);
+
+  if (pavada) {
+    // Pattu pavada with a gold kasavu border, and a dhavani over the left shoulder
+    for (const [bone, z] of [["skirtF", 0.035], ["skirtB", -0.035]] as const) {
+      s.block(bone, [0, 0.55, z], [0.42, 0.6, 0.23], bottom, 0.045, [0, 0, 0], [1.38, 1]);
+      s.block(bone, [0, 0.29, z * 1.36], [0.59, 0.075, 0.325], accent, 0.02, [0, 0, 0], [1.02, 0.97]);
+    }
+    s.block("hips", [0, 0.935, 0], [0.41, 0.045, 0.285], accent, 0.015);
+    s.block("chest", [0.005, 1.12, 0.122], [0.12, 0.42, 0.022], JASMINE, 0.008, [0, 0, -0.74]);
+    s.block("chest", [-0.03, 1.082, 0.128], [0.022, 0.41, 0.02], accent, 0.006, [0, 0, -0.74]);
+    s.block("chest", [0.14, 1.283, -0.005], [0.12, 0.03, 0.262], JASMINE, 0.012, [0, 0, -0.08]);
+    s.block("hood", [0.14, 1.0, -0.142], [0.13, 0.56, 0.025], JASMINE, 0.01);
+    s.block("hood", [0.14, 0.735, -0.143], [0.135, 0.04, 0.028], accent, 0.01);
+  } else {
+    // Knee-length churidar top that flares, with a dupatta
+    for (const [bone, z] of [["skirtF", 0.035], ["skirtB", -0.035]] as const) {
+      s.block(bone, [0, 0.63, z], [0.42, 0.42, 0.21], top, 0.045, [0, 0, 0], [1.3, 1]);
+      s.block(bone, [0, 0.445, z * 1.28], [0.55, 0.05, 0.28], accent, 0.016);
+    }
+    s.block("chest", [0, 1.21, 0.122], [0.07, 0.12, 0.014], GOLD, 0.005);
+    s.block("chest", [0, 1.283, 0.06], [0.24, 0.045, 0.15], accent, 0.018, [0.35, 0, 0]);
+    for (const side of [-1, 1]) {
+      s.block("chest", [side * 0.125, 1.285, -0.01], [0.1, 0.035, 0.24], accent, 0.014, [0, 0, side * -0.12]);
+      s.block("hood", [side * 0.14, 1.04, -0.137], [0.1, 0.48, 0.025], accent, 0.01);
+      s.block("hood", [side * 0.14, 0.8, -0.138], [0.105, 0.03, 0.028], GOLD, 0.01);
+    }
+  }
+
+  // Slim arms with short sleeves and bangles
+  for (const [side, arm, fore] of [[1, "armL", "foreL"], [-1, "armR", "foreR"]] as const) {
+    const x = side * (0.33 - NARROW);
+    s.block(arm, [x, 1.185, 0], [0.135, 0.17, 0.15], top, 0.045);
+    s.block(arm, [x, 1.11, 0], [0.14, 0.026, 0.155], accent, 0.01);
+    s.block(arm, [x, 1.045, 0], [0.105, 0.17, 0.115], skin, 0.035);
+    s.block(fore, [x, 0.89, 0], [0.1, 0.24, 0.11], skin, 0.034);
+    for (let i = 0; i < 3; i++) s.block(fore, [x, 0.83 - i * 0.024, 0], [0.118, 0.014, 0.128], i === 1 ? 0xc3121f : GOLD, 0.005);
+    s.block(fore, [x, 0.73, 0.005], [0.088, 0.11, 0.105], skin, 0.03);
+    s.block(fore, [side * (0.29 - NARROW), 0.75, 0.05], [0.034, 0.065, 0.04], skin, 0.012);
+  }
+
+  // Legs, anklets, sandals
+  for (const [side, thigh, shin, foot] of [[1, "thighL", "shinL", "footL"], [-1, "thighR", "shinR", "footR"]] as const) {
+    const x = side * LEG.side * 0.92;
+    s.block(thigh, [x, 0.61, 0], [0.15, 0.4, 0.15], bottom, 0.045);
+    s.block(shin, [x, 0.25, 0], [0.14, 0.34, 0.15], pavada ? skin : bottom, 0.04, [0, 0, 0]);
+    s.block(shin, [x, 0.115, 0], [0.15, 0.02, 0.16], GOLD, 0.007);
+    s.block(foot, [x, 0.06, 0.03], [0.135, 0.065, 0.245], skin, 0.028);
+    s.block(foot, [x, 0.014, 0.035], [0.155, 0.028, 0.275], shoes, 0.01);
+    s.block(foot, [x, 0.078, 0.07], [0.145, 0.034, 0.05], shoes, 0.012);
+  }
+  return mergeGeometries(s.parts);
+}
+
 const cache = new Map<string, THREE.BufferGeometry>();
 let material: THREE.MeshLambertMaterial | null = null;
 
@@ -197,7 +321,9 @@ export function createBody(look: Look, rounded: boolean): { mesh: THREE.SkinnedM
   const list: THREE.Bone[] = [];
   const bones = {} as Bones;
   const rest: Partial<Record<BoneName, Vec>> = {};
-  for (const [name, parent, x, y, z] of SKELETON) {
+  const inward = look.build === "woman" ? NARROW : 0;
+  for (const [name, parent, restX, y, z] of SKELETON) {
+    const x = /^(arm|fore)/.test(name) ? restX - Math.sign(restX) * inward : restX;
     const bone = new THREE.Bone();
     bone.name = name;
     const from: Vec = parent ? rest[parent]! : [0, 0, 0];

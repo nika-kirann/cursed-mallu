@@ -166,6 +166,15 @@ function moveVertically(b: Body, dt: number): void {
   b.grounded = false;
 }
 
+/** Height of the surface under a point, for someone whose feet are at `y`. Only used for drawing. */
+export function groundBelow(x: number, z: number, y: number): number {
+  let floor = terrainHeight(x, z);
+  for (const c of collidersNear(x, x, z, z)) {
+    if (c.maxY > floor && c.maxY <= y + STEP_HEIGHT && overlaps(c, x, z, 0.02)) floor = c.maxY;
+  }
+  return floor;
+}
+
 export function animOf(b: Body): AnimState {
   if (!b.grounded) return ANIM.AIR;
   const speed = Math.hypot(b.vx, b.vz);

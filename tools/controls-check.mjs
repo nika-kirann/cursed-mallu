@@ -6,10 +6,14 @@
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, devices } from "playwright-core";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const out = path.join(root, "test-results/controls");
+await mkdir(out, { recursive: true });
 const base = "http://127.0.0.1:2594";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const server = spawn(process.execPath, ["apps/server/dist/index.js"], {
@@ -79,7 +83,7 @@ try {
     check("computer: the mouse turns the camera", turned(walk, after) > 0.3, `${Math.round((turned(walk, after) * 180) / Math.PI)} degrees`);
   };
   const phone = async () => {
-    const { context, page, trip, highest } = await open({ ...devices["Pixel 7"] });
+    const { context, page, trip, highest } = await open({ ...devices["Pixel 7 landscape"] });
     const cdp = await context.newCDPSession(page);
     const touch = (type, ...points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });
     const box = await page.getByTestId("joystick").boundingBox();
@@ -105,9 +109,9 @@ try {
     const both = await trip(async () => {
       await touch("touchStart", [jx, jy, 1]);
       await touch("touchMove", [jx, jy + 60, 1]);
-      await touch("touchStart", [jx, jy + 60, 1], [250, 300, 2]);
-      for (let x = 250; x <= 390; x += 20) {
-        await touch("touchMove", [jx, jy + 60, 1], [x, 300, 2]);
+      await touch("touchStart", [jx, jy + 60, 1], [480, 120, 2]);
+      for (let x = 480; x <= 620; x += 20) {
+        await touch("touchMove", [jx, jy + 60, 1], [x, 120, 2]);
         await sleep(20);
       }
       await sleep(600);
@@ -115,8 +119,62 @@ try {
     });
     check("phone: dragging turns the camera while walking", both.metres > 1 && turned(walk, both) > 0.3, `${Math.round((turned(walk, both) * 180) / Math.PI)} degrees over ${both.metres.toFixed(1)} m`);
   };
+  /** A phone held upright must end up sideways, both where the browser can turn itself and where it can't. */
+  const sideways = async (label, canTurn) => {
+    const upright = devices["Pixel 7"];
+    const context = await browser.newContext(upright);
+    // Computers can't turn their screen, so stand in for what a phone's browser does.
+    await context.addInitScript((can) => {
+      window.turns = [];
+      const orientation = Object.getPrototypeOf(screen.orientation);
+      Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => can });
+      orientation.lock = async (to) => void window.turns.push(to);
+      orientation.unlock = () => void window.turns.push("unlock");
+      Element.prototype.requestFullscreen = async () => {
+        if (!navigator.userActivation.isActive) throw new TypeError("needs a tap");
+        window.turns.push("fullscreen");
+      };
+    }, canTurn);
+    const page = await context.newPage();
+    const turns = () => page.evaluate(() => window.turns.join(" "));
+    await page.goto(`${base}/play`);
+    await page.getByRole("button", { name: "Enter the village" }).tap();
+    await page.locator('.game[data-phase="playing"][data-ready="true"]').waitFor({ timeout: 20_000 });
+    const asked = page.getByTestId("turn");
+    await asked.waitFor();
+    await page.screenshot({ path: path.join(out, `upright-${canTurn ? "android" : "iphone"}.png`) });
+    const joystick = await page.getByTestId("joystick").count();
+    const button = page.getByRole("button", { name: "Turn it for me" });
+    if (canTurn) {
+      const first = await turns();
+      await button.tap();
+      check(`${label}: entering and the button both turn the screen`, first === "fullscreen landscape" && (await turns()) === "fullscreen landscape fullscreen landscape" && joystick === 0, await turns());
+    } else check(`${label}: the player is asked to turn the phone`, joystick === 0 && (await button.count()) === 0 && (await turns()) === "", await asked.getByRole("heading").innerText());
+    await page.setViewportSize({ width: 863, height: 360 });
+    await page.getByTestId("joystick").waitFor();
+    check(`${label}: turned sideways, the game is playable`, (await asked.count()) === 0, "joystick shown");
+    await sleep(600);
+    await page.screenshot({ path: path.join(out, "sideways.png") });
+    await page.getByRole("button", { name: "Menu" }).tap();
+    await sleep(200);
+    await page.screenshot({ path: path.join(out, "sideways-menu.png") });
+    const last = await page.getByRole("button", { name: "Leave the village" }).boundingBox();
+    check(`${label}: the whole menu fits on a sideways phone`, last.y + last.height <= 360, `ends at ${Math.round(last.y + last.height)} of 360`);
+    await page.getByRole("button", { name: "Change character" }).tap();
+    await sleep(500);
+    await page.screenshot({ path: path.join(out, "sideways-character.png") });
+    const save = await page.getByRole("button", { name: "Save" }).boundingBox();
+    check(`${label}: so does changing your character`, save.y + save.height <= 360, `ends at ${Math.round(save.y + save.height)} of 360`);
+    await page.getByRole("button", { name: "Cancel" }).tap();
+    await page.getByRole("button", { name: "Leave the village" }).tap();
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    if (canTurn) check(`${label}: the website is upright again after leaving`, (await turns()).endsWith("unlock"), await turns());
+    await context.close();
+  };
   await desktop();
   await phone();
+  await sideways("Android", true);
+  await sideways("iPhone", false);
 } catch (error) {
   failed++;
   console.error("FAIL ", error.message);

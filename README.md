@@ -56,12 +56,13 @@ F3 shows frame rate, position and network details.
 | `npm test` | Movement rules, multiplayer, reconnecting, cheating, floods, waiting line |
 | `npm run test:browsers` | Chrome, Edge and a phone-sized browser really share one world |
 | `npm run test:controls` | Run, jump and camera, with keyboard and mouse and with thumbs |
+| `npm run test:animations` | Films every movement and measures sliding feet and jerks |
 | `npm run test:full` | A full village makes people wait, then lets them in |
 | `npm run test:site` | Every page on computer and phone, broken images, errors |
 | `npm run test:load` | 30 running players: server work and traffic. Add `-- 60` for 60 |
 | `npm run typecheck` | Code consistency |
 
-Run `npm run build` before the four browser tests. They need Chrome, and `test:browsers` also needs Edge.
+Run `npm run build` before `test:browsers`, `test:controls`, `test:full` and `test:site`. All browser tests need Chrome, and `test:browsers` also needs Edge.
 Screenshots go to `test-results`.
 
 ## Things you may want to change

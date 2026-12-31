@@ -39,7 +39,10 @@ const SITE = {
 };
 
 const spawnPeople = [[3, 6, 2.6, 0, 0], [4.4, 6.6, 2.9, 1, 3.3], [5.8, 6.9, 3.3, 2, 6.2], [1.6, 6.8, 3.1, 3, 0], [0.2, 6.9, 3, 4, 3.3], [-1.3, 7, 2.9, 5, 6.2]];
+const pair = [0.3, 1.57, 3.1, -0.9].flatMap((yaw, i) => [[-1.05 + i * 1.55 - 1, 8.5, yaw, 1, 0], [-0.3 + i * 1.55 - 1, 8.5, yaw, 3, 0]]);
 const REVIEW = {
+  women: { size: [1500, 700], camera: [1.65, 1.15, 14], target: [1.65, 0.95, 8.5], fov: 24, people: pair },
+  faces: { size: [1200, 700], camera: [0.4, 1.5, 9.3], target: [0.4, 1.42, 7], fov: 36, people: [[-0.45, 7, 0.1, 0, 0], [0.12, 7, 0.1, 1, 0], [0.7, 7, 0.1, 3, 0], [1.25, 7, 0.1, 2, 0]] },
   "characters-front": { camera: [2.2, 1.3, 2.4 + 9.5], target: [2.2, 0.9, 6.7], fov: 42, people: spawnPeople.map(([x, z, , l, s]) => [x, z, 0.35, l, s]) },
   "characters-side": { camera: [2.2, 1.3, 2.4 + 9.5], target: [2.2, 0.9, 6.7], fov: 42, people: spawnPeople.map(([x, z, , l, s]) => [x, z, 1.5, l, s]) },
   square: { camera: [0, 2.4, 15], target: [0, 1.6, 0], people: spawnPeople },

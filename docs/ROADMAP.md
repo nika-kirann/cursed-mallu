@@ -17,6 +17,9 @@
 ## Phase 3: 3D environment. Partly done
 - [x] Village square, tharavadu, temple, forest, cremation ground, river, all connected
 - [x] Night lighting, mist, wind, Low, Medium and High graphics
+- [x] Characters grip the ground, climb stairs, brake, land, shift their weight and act nervous when idle
+- [x] Women characters with their own face, frame and Kerala clothes (Ammu, Devi)
+- [x] Phones play sideways: turned automatically where the browser allows it, asked for elsewhere
 - [ ] The underground tunnel (its entrance is sealed)
 - [ ] Sound: insects, wind, footsteps, distant chenda
 - [ ] Tuning on a budget Android phone

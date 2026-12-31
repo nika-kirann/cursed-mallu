@@ -7,8 +7,10 @@ import { Controls } from "../game/controls/Controls";
 import { type Phase, WorldConnection } from "../game/net/WorldConnection";
 import type { QualitySetting } from "../game/quality";
 import { type Settings, loadSettings, loadToken, saveSettings, saveToken, suggestName } from "../game/settings";
+import { goSideways, goUpright, useUpright } from "../game/sideways";
 import { CharacterForm } from "../game/ui/CharacterForm";
 import { TouchControls } from "../game/ui/TouchControls";
+import { TurnPhone } from "../game/ui/TurnPhone";
 import { useTitle } from "../hooks";
 
 type Failure = "no-3d" | "context-lost";
@@ -39,6 +41,7 @@ export function PlayPage() {
   const ready = loading.done >= 1;
   const playing = ready && (phase.kind === "playing" || phase.kind === "reconnecting");
   const chosen = settings.name !== "";
+  const upright = useUpright() && touch;
 
   useEffect(() => saveSettings(settings), [settings]);
 
@@ -77,6 +80,13 @@ export function PlayPage() {
     };
   }, []);
 
+  // Phones play sideways. This works when the page was opened by a tap; otherwise TurnPhone asks.
+  useEffect(() => {
+    if (!touch) return;
+    if (loadSettings().name !== "" && navigator.userActivation?.isActive) void goSideways();
+    return goUpright;
+  }, [touch]);
+
   // Walk in as soon as there's a name.
   useEffect(() => {
     if (!chosen || !link.current) return;
@@ -105,14 +115,18 @@ export function PlayPage() {
 
   useEffect(() => {
     if (!controls) return;
-    controls.enabled = panel === "none" && phase.kind === "playing";
+    controls.enabled = panel === "none" && phase.kind === "playing" && !upright;
     if (!controls.enabled) {
       controls.release();
       controls.unlock();
     }
-  }, [controls, panel, phase.kind]);
+  }, [controls, panel, phase.kind, upright]);
 
   const change = (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch }));
+  const enter = (name: string, look: number) => {
+    if (touch) void goSideways();
+    change({ name, look });
+  };
   const setQuality = (quality: QualitySetting) => {
     change({ quality });
     void game.current?.setQuality(quality);
@@ -122,7 +136,7 @@ export function PlayPage() {
     <div className="game" data-phase={phase.kind} data-ready={ready}>
       <canvas ref={canvas} className="absolute inset-0 size-full" aria-label="The cursed village, in 3D" />
 
-      {playing && controls && panel === "none" && touch && phase.kind === "playing" && <TouchControls controls={controls} />}
+      {playing && controls && panel === "none" && touch && !upright && phase.kind === "playing" && <TouchControls controls={controls} />}
       {playing && <Hud link={link} place={place} onMenu={() => openMenu(true)} />}
       {playing && phase.kind === "playing" && panel === "none" && !touch && <Hint />}
       {debug && playing && <Debug game={game} />}
@@ -138,7 +152,7 @@ export function PlayPage() {
           {!chosen ? (
             <div className="w-full max-w-2xl">
               <h1 className="title mb-6 text-5xl sm:text-6xl">Who enters?</h1>
-              <CharacterForm name={suggested} look={settings.look} action="Enter the village" onSubmit={(name, look) => change({ name, look })} />
+              <CharacterForm name={suggested} look={settings.look} action="Enter the village" onSubmit={enter} />
               <Progress {...loading} className="mt-8" />
             </div>
           ) : (
@@ -162,7 +176,7 @@ export function PlayPage() {
           {phase.code === "name" ? (
             <div className="w-full max-w-2xl">
               <h1 className="title mb-6 text-5xl">Choose another name</h1>
-              <CharacterForm name={settings.name} look={settings.look} problem={phase.reason} action="Enter the village" onSubmit={(name, look) => change({ name, look })} />
+              <CharacterForm name={settings.name} look={settings.look} problem={phase.reason} action="Enter the village" onSubmit={enter} />
             </div>
           ) : (
             <div className="w-full max-w-md" role="alert">
@@ -208,12 +222,15 @@ export function PlayPage() {
         </Cover>
       )}
 
+      {/* Typing a name is easier upright, so that's the one thing left alone. */}
+      {playing && upright && !failure && panel !== "character" && <TurnPhone onLeave={() => void navigate("/")} />}
+
       {playing && panel !== "none" && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-night/75 p-4" role="dialog" aria-modal="true" aria-label={panel === "menu" ? "Menu" : "Character"}>
-          <div className="my-auto w-full max-w-2xl border border-line bg-soot p-6 sm:p-8">
+        <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-night/75 p-4 short:py-2" role="dialog" aria-modal="true" aria-label={panel === "menu" ? "Menu" : "Character"}>
+          <div className="my-auto w-full max-w-2xl border border-line bg-soot p-6 sm:p-8 short:px-6 short:py-4">
             {panel === "character" ? (
               <>
-                <h2 className="title mb-5 text-4xl">Change your character</h2>
+                <h2 className="title mb-5 text-4xl short:mb-2 short:text-3xl">Change your character</h2>
                 <CharacterForm
                   name={settings.name}
                   look={settings.look}
@@ -227,9 +244,9 @@ export function PlayPage() {
               </>
             ) : (
               <>
-                <h2 className="title text-4xl">Menu</h2>
+                <h2 className="title text-4xl short:text-3xl">Menu</h2>
                 <p className="mt-1 text-dust">The village doesn't pause. Your character is standing still.</p>
-                <fieldset className="mt-6">
+                <fieldset className="mt-6 short:mt-3">
                   <legend className="font-semibold">Graphics</legend>
                   <div className="mt-2 grid grid-cols-4 gap-2">
                     {(["auto", "low", "medium", "high"] as const).map((q) => (
@@ -239,7 +256,7 @@ export function PlayPage() {
                     ))}
                   </div>
                 </fieldset>
-                <label className="mt-6 block">
+                <label className="mt-6 block short:mt-3">
                   <span className="font-semibold">Camera speed</span>
                   <input
                     type="range"
@@ -252,10 +269,10 @@ export function PlayPage() {
                       change({ sensitivity });
                       if (controls) controls.sensitivity = sensitivity;
                     }}
-                    className="mt-2 h-8 w-full accent-ember"
+                    className="mt-2 h-8 w-full accent-ember short:mt-0"
                   />
                 </label>
-                <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                <div className="mt-6 grid gap-3 sm:grid-cols-3 short:mt-3">
                   <button type="button" className="btn btn-main" onClick={() => openMenu(false)} autoFocus>
                     Continue
                   </button>

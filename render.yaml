@@ -1,0 +1,42 @@
+# Tells Render how to run the game, so nothing has to be typed into its forms.
+# Guide: docs/DEPLOYMENT.md. There are no secrets in this file, and there never should be.
+services:
+  - type: web
+    name: cursed-mallu
+    runtime: node
+    # "free" sleeps after 15 quiet minutes. For the public launch use the smallest paid size: 0.5c-512mb
+    plan: free
+    # Closest to Kerala. It can't be changed after the first deploy.
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node --enable-source-maps apps/server/dist/index.js
+    healthCheckPath: /healthz
+    # Never run more than one copy: each would be a separate village.
+    # Every push restarts the village for a moment, except when only these files changed.
+    buildFilter:
+      ignoredPaths:
+        - docs/**
+        - tools/**
+        - "*.md"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render invents this value itself and keeps it private.
+      - key: SERVER_SECRET
+        generateValue: true
+      - key: MAX_PLAYERS
+        value: "30"
+      # After the first visit the log says whether this is right.
+      - key: TRUST_PROXY
+        value: "1"
+      # As high as MAX_PLAYERS until TRUST_PROXY is known to be right. Then about 10.
+      - key: MAX_PLAYERS_PER_IP
+        value: "30"
+      # Turn on once the website has its own Cloudflare address:
+      # - key: ALLOWED_ORIGINS
+      #   value: https://cursed-mallu.pages.dev
+      # Turn on for the video section:
+      # - key: YOUTUBE_CHANNEL_ID
+      #   value: UC...
+      # - key: YOUTUBE_CHANNEL_URL
+      #   value: https://www.youtube.com/@yourchannel

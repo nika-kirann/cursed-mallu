@@ -1,0 +1,34 @@
+{
+  "name": "cursed-mallu",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c red,yellow \"npm run dev -w @cursed/server\" \"npm run dev -w @cursed/web\"",
+    "build": "concurrently -n server,web \"npm run build -w @cursed/server\" \"npm run build -w @cursed/web\"",
+    "start": "npm run start -w @cursed/server",
+    "typecheck": "concurrently --raw \"npm run typecheck -w @cursed/shared\" \"npm run typecheck -w @cursed/server\" \"npm run typecheck -w @cursed/web\"",
+    "test": "vitest run",
+    "test:browsers": "node tools/two-browsers.mjs",
+    "test:controls": "node tools/controls-check.mjs",
+    "test:full": "node tools/full-village.mjs",
+    "test:site": "node tools/site-check.mjs",
+    "test:load": "tsx tools/load-test.ts",
+    "pictures": "node tools/pictures.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

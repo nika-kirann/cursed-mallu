@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Anek Malayalam Variable", "Noto Sans Malayalam", system-ui, sans-serif;
+  --color-night: #0a090a;
+  --color-soot: #131011;
+  --color-coal: #1c1819;
+  --color-line: #2f2829;
+  --color-blood: #b8141c;
+  --color-ember: #e5383b;
+  --color-lamp: #f39a45;
+  --color-bone: #f4f0ea;
+  --color-dust: #aca49b;
+}
+
+@layer base {
+  html {
+    background: var(--color-night);
+    color: var(--color-bone);
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-lamp);
+    outline-offset: 3px;
+  }
+  button {
+    cursor: pointer;
+  }
+}
+
+/* One typeface, two voices: compressed and heavy for titles, normal width for reading. */
+@utility title {
+  font-stretch: 75%;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.005em;
+}
+
+@utility wrap {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 76rem;
+  padding-inline: clamp(1.125rem, 4vw, 2.5rem);
+}
+
+@utility btn {
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 1.6rem 0.2rem;
+  font-stretch: 85%;
+  font-weight: 700;
+  font-size: 1.125rem;
+  line-height: 1.1;
+  text-align: center;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+@utility btn-main {
+  background: var(--color-blood);
+  color: white;
+  &:hover {
+    background: #d31a23;
+  }
+  &:disabled {
+    background: var(--color-coal);
+    color: var(--color-dust);
+    cursor: default;
+  }
+}
+
+@utility btn-line {
+  border: 1px solid rgb(244 240 234 / 0.35);
+  background: rgb(10 9 10 / 0.45);
+  color: var(--color-bone);
+  &:hover {
+    border-color: var(--color-bone);
+  }
+}
+
+@utility link {
+  color: var(--color-bone);
+  text-decoration: underline;
+  text-decoration-color: var(--color-ember);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  &:hover {
+    color: var(--color-lamp);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drift {
+    animation: drift 40s ease-in-out infinite alternate;
+  }
+  .flicker {
+    animation: flicker 3.7s linear infinite;
+  }
+}
+@keyframes drift {
+  from {
+    transform: scale(1.01);
+  }
+  to {
+    transform: scale(1.09) translate(-1%, -1.2%);
+  }
+}
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  43% {
+    opacity: 0.82;
+  }
+  47% {
+    opacity: 1;
+  }
+  71% {
+    opacity: 0.74;
+  }
+  76% {
+    opacity: 0.96;
+  }
+}
+
+/* The game fills the screen; nothing in it should scroll, select or zoom. */
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #05080a;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.game canvas {
+  touch-action: none;
+}

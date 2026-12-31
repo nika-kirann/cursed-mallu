@@ -1,0 +1,9 @@
+{
+  "name": "CURSED MALLU",
+  "short_name": "Cursed Mallu",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a090a",
+  "theme_color": "#0a090a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

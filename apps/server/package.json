@@ -1,0 +1,24 @@
+{
+  "name": "@cursed/server",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@cursed/shared=../../packages/shared/src/index.ts --sourcemap --outfile=dist/index.js",
+    "start": "node --enable-source-maps dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@colyseus/core": "^0.18.33",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/ws-transport": "^0.18.7",
+    "@cursed/shared": "^0.2.0",
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.11",
+    "@types/express": "^5.0.6"
+  }
+}
